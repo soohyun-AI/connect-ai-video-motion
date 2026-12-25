@@ -381,4 +381,16 @@ const withBody = (plan) => {
   assert.equal(arc.matteDir, undefined, 'no matte measured, so no matte dir');
   ok(`shoulder attach follows the shoulder (${dl.toFixed(0)} px off), rig given to ${L.items.filter((x) => x.rig).length} items`);
 }
+{
+  const bare = [];
+  const look = (d) => { for (const e of fs.readdirSync(d, {withFileTypes: true})) {
+    const f = path.join(d, e.name);
+    if (/^(\.|node_modules$|tests$|CHANGELOG)/.test(e.name)) continue;
+    if (e.isDirectory()) look(f);
+    else if (/\.(md|mjs|js|json|html)$/.test(e.name) && /npx(<\/i>|\.cmd)?( -y| --yes)? github:/.test(fs.readFileSync(f, 'utf8'))) bare.push(path.relative(KIT, f));
+  } };
+  look(KIT);
+  assert.deepEqual(bare, []);
+  ok('every GitHub command we show opens on npm 12 too (--allow-git=root)');
+}
 console.log(`${n} passed`);
