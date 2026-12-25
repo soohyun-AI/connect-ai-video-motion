@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {fileURLToPath} from 'node:url';
+import {spawn} from 'node:child_process';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {projectPaths, writeJson, readJson} from '../lib/analyze.mjs';
 import {check} from '../lib/check.mjs';
 import {draftPlan} from '../lib/plan-draft.mjs';
 import {parseSrt} from '@remotion/captions';
 import {spreadCues} from '../src/core/words.mjs';
 import {installSkill, removeSkill} from '../lib/install.mjs';
-import {bundleDir} from '../lib/render.mjs';
 import {scanCatalog, prepareProject} from '../lib/catalog-build.mjs';
 import {validateMeta} from '../src/core/catalog.mjs';
 import {checkBlock} from '../lib/hf-import.mjs';
@@ -104,11 +104,26 @@ function project(plan) {
   assert.ok(fs.existsSync(path.join(inClaude, '.claude/skills/connect-ai-video-motion/SKILL.md')) && !fs.existsSync(path.join(inClaude, '.gemini')), 'only the agent that runs us');
   ok('install-skill on a fresh computer with no agent folder still installs the skill');
 }
+// the bundle holds a copy of the video: two videos in one program never share a folder, and nothing is left on the disk afterwards
 {
-  const a = projectPaths(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), 'one-video-motion')), b = projectPaths(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), 'two-video-motion'));
-  assert.notEqual(bundleDir(a.work), bundleDir(b.work));
-  assert.equal(bundleDir(a.work), bundleDir(a.work));
-  ok('two videos never share one temporary render folder (the second would show in the first)');
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), temp = path.join(box, 'temp'), env = {...process.env, TMPDIR: temp, TMP: temp, TEMP: temp};
+  fs.mkdirSync(temp);
+  const left = () => fs.readdirSync(temp).filter((f) => f.startsWith('vm-bundle'));
+  const child = (code) => spawn(process.execPath, ['--input-type=module', '-e', `import fs from 'node:fs'; import path from 'node:path'; const {getBundle, bundleDir} = await import(${JSON.stringify(pathToFileURL(path.join(KIT, 'lib', 'render.mjs')).href)}); const {projectPaths} = await import(${JSON.stringify(pathToFileURL(path.join(KIT, 'lib', 'analyze.mjs')).href)}); ${code}`], {env, stdio: ['ignore', 'pipe', 'inherit']});
+  const two = child(`const seen = []; for (const n of ['one', 'two']) { const P = projectPaths(path.join(${JSON.stringify(box)}, n + '-video-motion')); fs.writeFileSync(path.join(P.work, 'video.mp4'), 'video ' + n); seen.push(await getBundle(P, {plan: {items: []}})); } console.log('SEEN' + JSON.stringify(seen.map((d) => [d, fs.readFileSync(path.join(d, 'public', 'video.mp4'), 'utf8')])));`);
+  let out = ''; two.stdout.on('data', (d) => (out += d));
+  assert.equal(await new Promise((r) => two.on('close', r)), 0);
+  const seen = JSON.parse(out.match(/SEEN(.*)/)[1]);
+  assert.deepEqual(seen.map((x) => x[1]), ['video one', 'video two']); assert.notEqual(seen[0][0], seen[1][0]);
+  assert.deepEqual(left(), [], 'after the program ends');
+  ok('two videos never share one temporary render folder, and both folders are gone when the program ends');
+  if (process.platform !== 'win32') {
+    const stopped = child(`fs.writeFileSync(path.join(bundleDir(), 'video.mp4'), 'x'); console.log('ready'); setInterval(() => {}, 1000);`);
+    await new Promise((r) => stopped.stdout.once('data', r)); assert.equal(left().length, 1); stopped.kill('SIGINT');
+    assert.equal(await new Promise((r) => stopped.on('close', r)), 130); assert.deepEqual(left(), [], 'after Ctrl+C');
+    ok('Ctrl+C in the middle of a render leaves no copy of the video either');
+  }
+  fs.rmSync(box, {recursive: true, force: true});
 }
 // ---------- 0.2: body, catalog, your own graphics ----------
 // A made-up body.json for the sample video: the person around the face, an arm reaching out low on the left, and a
