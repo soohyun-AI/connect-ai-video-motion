@@ -6,7 +6,7 @@ description: Put code-made motion graphics on top of the user's own talking-head
 # connect-ai-video-motion
 
 You turn the user's video into: `out/final.mp4` (video + graphics), and on request `out/overlay.mov` (transparent, for Premiere / CapCut / DaVinci) and `out/short_9x16.mp4`.
-The kit is at the path in `.connect-ai-video-motion.json` next to this file (`kit`). Run its CLI with `node <kit>/bin/cli.mjs`.
+The kit is at the path in `.connect-ai-video-motion.json` next to this file (`kit`). Run its CLI with `node <kit>/bin/cli.mjs`. If that folder is gone (npm cleans its cache), use `npx -y connect-ai-video-motion` instead.
 
 <!-- connect-ai-lab:brand -->
 ## Brand: CONNECT AI LAB, AI BUSINESS (chat only)
