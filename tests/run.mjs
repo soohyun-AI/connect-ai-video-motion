@@ -11,6 +11,7 @@ import {draftPlan} from '../lib/plan-draft.mjs';
 import {parseSrt} from '@remotion/captions';
 import {spreadCues} from '../src/core/words.mjs';
 import {installSkill, removeSkill} from '../lib/install.mjs';
+import {bundleDir} from '../lib/render.mjs';
 import {scanCatalog, prepareProject} from '../lib/catalog-build.mjs';
 import {validateMeta} from '../src/core/catalog.mjs';
 import {checkBlock} from '../lib/hf-import.mjs';
@@ -95,6 +96,19 @@ function project(plan) {
   removeSkill({agent: 'all', home, env: {}, log: quiet});
   for (const d of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.ok(!fs.existsSync(path.join(home, d, 'connect-ai-video-motion')), d);
   ok('install-skill / remove-skill in a temp HOME (Claude Code, Codex, Antigravity)');
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-home-'));
+  installSkill({home: fresh, env: {}, log: quiet});
+  for (const d of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.ok(fs.existsSync(path.join(fresh, d, 'connect-ai-video-motion', 'SKILL.md')), 'fresh computer: ' + d);
+  const inClaude = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-home-'));
+  installSkill({home: inClaude, env: {CLAUDECODE: '1'}, log: quiet});
+  assert.ok(fs.existsSync(path.join(inClaude, '.claude/skills/connect-ai-video-motion/SKILL.md')) && !fs.existsSync(path.join(inClaude, '.gemini')), 'only the agent that runs us');
+  ok('install-skill on a fresh computer with no agent folder still installs the skill');
+}
+{
+  const a = projectPaths(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), 'one-video-motion')), b = projectPaths(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), 'two-video-motion'));
+  assert.notEqual(bundleDir(a.work), bundleDir(b.work));
+  assert.equal(bundleDir(a.work), bundleDir(a.work));
+  ok('two videos never share one temporary render folder (the second would show in the first)');
 }
 // ---------- 0.2: body, catalog, your own graphics ----------
 // A made-up body.json for the sample video: the person around the face, an arm reaching out low on the left, and a
