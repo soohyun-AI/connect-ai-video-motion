@@ -40,12 +40,12 @@ function block(lang) {
   out.push(en ? '## Start' : '## 시작', '');
   out.push(
     en ? '1. Check your computer (Node, Remotion, face and body detection):' : '1. 내 컴퓨터 점검(Node, Remotion, 얼굴 · 몸 인식):', '',
-    '   ```bash', '   npx github:wonseokjung/connect-ai-video-motion doctor', '   ```', '',
+    '   ```bash', '   npx --allow-git=root github:wonseokjung/connect-ai-video-motion doctor', '   ```', '',
     en ? '2. Run the built-in sample, start to finish:' : '2. 들어 있는 샘플로 처음부터 끝까지:', '',
-    '   ```bash', '   npx github:wonseokjung/connect-ai-video-motion demo', '   ```', '',
+    '   ```bash', '   npx --allow-git=root github:wonseokjung/connect-ai-video-motion demo', '   ```', '',
     `   <img src="docs/terminal.png" width="560" alt="${en ? 'What you see in the terminal' : '터미널에서 보이는 화면'}">`, '',
     en ? '3. Teach your coding agent (Claude Code, Codex, Antigravity) once, then ask it to "put motion graphics on my video":' : '3. 코딩 에이전트(Claude Code, Codex, Antigravity)에 한 번 가르치고, "내 영상에 모션그래픽 넣어줘" 라고 부탁하세요:', '',
-    '   ```bash', '   npx github:wonseokjung/connect-ai-video-motion install-skill', '   ```', '',
+    '   ```bash', '   npx --allow-git=root github:wonseokjung/connect-ai-video-motion install-skill', '   ```', '',
   );
 
   out.push(en ? '## More you can make' : '## 이런 것도 만들 수 있어요', '');

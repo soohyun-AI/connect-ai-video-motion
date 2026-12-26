@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {fileURLToPath} from 'node:url';
+import {spawn} from 'node:child_process';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {projectPaths, writeJson, readJson} from '../lib/analyze.mjs';
 import {check} from '../lib/check.mjs';
 import {draftPlan} from '../lib/plan-draft.mjs';
@@ -95,6 +96,34 @@ function project(plan) {
   removeSkill({agent: 'all', home, env: {}, log: quiet});
   for (const d of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.ok(!fs.existsSync(path.join(home, d, 'connect-ai-video-motion')), d);
   ok('install-skill / remove-skill in a temp HOME (Claude Code, Codex, Antigravity)');
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-home-'));
+  installSkill({home: fresh, env: {}, log: quiet});
+  for (const d of ['.claude/skills', '.agents/skills', '.gemini/config/skills']) assert.ok(fs.existsSync(path.join(fresh, d, 'connect-ai-video-motion', 'SKILL.md')), 'fresh computer: ' + d);
+  const inClaude = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-home-'));
+  installSkill({home: inClaude, env: {CLAUDECODE: '1'}, log: quiet});
+  assert.ok(fs.existsSync(path.join(inClaude, '.claude/skills/connect-ai-video-motion/SKILL.md')) && !fs.existsSync(path.join(inClaude, '.gemini')), 'only the agent that runs us');
+  ok('install-skill on a fresh computer with no agent folder still installs the skill');
+}
+// the bundle holds a copy of the video: two videos in one program never share a folder, and nothing is left on the disk afterwards
+{
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-two-')), temp = path.join(box, 'temp'), env = {...process.env, TMPDIR: temp, TMP: temp, TEMP: temp};
+  fs.mkdirSync(temp);
+  const left = () => fs.readdirSync(temp).filter((f) => f.startsWith('vm-bundle'));
+  const child = (code) => spawn(process.execPath, ['--input-type=module', '-e', `import fs from 'node:fs'; import path from 'node:path'; const {getBundle, bundleDir} = await import(${JSON.stringify(pathToFileURL(path.join(KIT, 'lib', 'render.mjs')).href)}); const {projectPaths} = await import(${JSON.stringify(pathToFileURL(path.join(KIT, 'lib', 'analyze.mjs')).href)}); ${code}`], {env, stdio: ['ignore', 'pipe', 'inherit']});
+  const two = child(`const seen = []; for (const n of ['one', 'two']) { const P = projectPaths(path.join(${JSON.stringify(box)}, n + '-video-motion')); fs.writeFileSync(path.join(P.work, 'video.mp4'), 'video ' + n); seen.push(await getBundle(P, {plan: {items: []}})); } console.log('SEEN' + JSON.stringify(seen.map((d) => [d, fs.readFileSync(path.join(d, 'public', 'video.mp4'), 'utf8')])));`);
+  let out = ''; two.stdout.on('data', (d) => (out += d));
+  assert.equal(await new Promise((r) => two.on('close', r)), 0);
+  const seen = JSON.parse(out.match(/SEEN(.*)/)[1]);
+  assert.deepEqual(seen.map((x) => x[1]), ['video one', 'video two']); assert.notEqual(seen[0][0], seen[1][0]);
+  assert.deepEqual(left(), [], 'after the program ends');
+  ok('two videos never share one temporary render folder, and both folders are gone when the program ends');
+  if (process.platform !== 'win32') {
+    const stopped = child(`fs.writeFileSync(path.join(bundleDir(), 'video.mp4'), 'x'); console.log('ready'); setInterval(() => {}, 1000);`);
+    await new Promise((r) => stopped.stdout.once('data', r)); assert.equal(left().length, 1); stopped.kill('SIGINT');
+    assert.equal(await new Promise((r) => stopped.on('close', r)), 130); assert.deepEqual(left(), [], 'after Ctrl+C');
+    ok('Ctrl+C in the middle of a render leaves no copy of the video either');
+  }
+  fs.rmSync(box, {recursive: true, force: true});
 }
 // ---------- 0.2: body, catalog, your own graphics ----------
 // A made-up body.json for the sample video: the person around the face, an arm reaching out low on the left, and a
@@ -366,5 +395,17 @@ const withBody = (plan) => {
   assert.ok(arc && arc.place === 'behind' && arc.rig && arc.rig.length === arc.f1 - arc.f0, 'behind rig item gets the rig for every frame');
   assert.equal(arc.matteDir, undefined, 'no matte measured, so no matte dir');
   ok(`shoulder attach follows the shoulder (${dl.toFixed(0)} px off), rig given to ${L.items.filter((x) => x.rig).length} items`);
+}
+{
+  const bare = [];
+  const look = (d) => { for (const e of fs.readdirSync(d, {withFileTypes: true})) {
+    const f = path.join(d, e.name);
+    if (/^(\.|node_modules$|tests$|CHANGELOG)/.test(e.name)) continue;
+    if (e.isDirectory()) look(f);
+    else if (/\.(md|mjs|js|json|html)$/.test(e.name) && /npx(<\/i>|\.cmd)?( -y| --yes)? github:/.test(fs.readFileSync(f, 'utf8'))) bare.push(path.relative(KIT, f));
+  } };
+  look(KIT);
+  assert.deepEqual(bare, []);
+  ok('every GitHub command we show opens on npm 12 too (--allow-git=root)');
 }
 console.log(`${n} passed`);
